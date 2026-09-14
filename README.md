@@ -6,9 +6,19 @@ Works with separate files, a single combined HTML file, or an entire project fol
 
 ## Install
 
+Install from source; `codepen-prefill` is not currently available on PyPI
+(checked September 14, 2026). On macOS or Linux:
+
 ```bash
-pip install codepen-prefill
+git clone https://github.com/actually-useful-ai/cli-codepen.git
+cd cli-codepen
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+codepen-prefill --help
 ```
+
+Keep the virtual environment active when running the commands below.
 
 ## Quick start
 
