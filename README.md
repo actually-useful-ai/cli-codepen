@@ -1,6 +1,6 @@
 # codepen-prefill
 
-Push local HTML, CSS, and JS straight to CodePen from the command line. No copy-paste, no manual setup — just point it at your files and a new pen opens in your browser, ready to go.
+I use this Python CLI and library to open local HTML, CSS, and JS in CodePen through its Prefill API.
 
 Works with separate files, a single combined HTML file, or an entire project folder. Zero dependencies beyond Python 3.8+.
 
@@ -23,7 +23,7 @@ Keep the virtual environment active when running the commands below.
 ## Quick start
 
 ```bash
-# Single HTML file — extracts inline CSS, JS, external resources, everything
+# Single HTML file: extracts inline CSS, JS, and external resource URLs
 codepen-prefill --single index.html
 
 # Separate files
@@ -39,7 +39,8 @@ That's it. Your browser opens with a prefilled pen.
 
 Given your local web files, `codepen-prefill` builds a JSON payload for [CodePen's Prefill API](https://blog.codepen.io/documentation/prefill/) and submits it through your browser. The pen editor opens with your code already loaded.
 
-When parsing a single HTML file, it losslessly extracts:
+When parsing a single HTML file, it extracts:
+
 - Inline `<style>` blocks into the CSS panel
 - Inline `<script>` blocks into the JS panel
 - External `<link>` and `<script src>` URLs into CodePen's external resource fields
@@ -47,7 +48,7 @@ When parsing a single HTML file, it losslessly extracts:
 - Classes on the `<html>` tag
 - The `<title>` as the pen title
 
-Nothing gets modified — your code goes into CodePen exactly as written.
+Inline styles and scripts retain their order within their respective panels, from head to body. Extraction uses regular expressions, trims whitespace, removes document wrappers and charset metadata, and combines blocks into CodePen fields. Attributes on extracted tags and the relative placement of inline and external resources are not preserved, so rendering and script execution can differ from the original page.
 
 ## All the options
 
@@ -142,17 +143,23 @@ Drop HTML files into `inbox/`, run `--batch`, and they get processed into a laun
 # Process inbox/ → generate launcher → move files to sent/
 codepen-prefill --batch
 
-# Preview without moving files
+# Generate and open the launcher without moving files
 codepen-prefill --batch --no-move
 
-# Explicit directory (no move, works as before)
+# Preview the launcher HTML on stdout without writes, moves, or a browser
+codepen-prefill --batch --dry-run
+
+# Explicit directory outside inbox/ (files stay in place)
 codepen-prefill --batch ./my-visualizations --outfile launcher.html
 ```
 
-After running `--batch`:
-- `datavis-to-codepen.html` — the launcher page (opens in browser automatically)
-- `sent/2026-03-15_143022/` — timestamped directory with the processed HTML files
-- `inbox/` — empty (non-HTML files are left in place)
+An explicit directory that resolves to the current directory's `inbox/` also uses the inbox workflow and moves processed files unless `--no-move` is set. `--dry-run` prints the launcher HTML and ignores `--outfile`; it does not create `inbox/` or `sent/`. The input directory must already exist and contain HTML files for a dry run.
+
+After running `--batch` without `--dry-run` or `--no-move`:
+
+- `datavis-to-codepen.html`: the launcher page (opens in browser automatically)
+- `sent/2026-03-15_143022/`: timestamped directory with the processed HTML files
+- `inbox/`: empty if every HTML file parsed successfully (non-HTML files are left in place)
 
 ## How it works
 
@@ -164,4 +171,4 @@ After running `--batch`:
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
