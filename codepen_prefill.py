@@ -6,7 +6,6 @@ Accepts individual files, a single combined HTML file, or a folder of assets.
 Generates a self-submitting HTML form that POSTs to CodePen's prefill endpoint,
 opening a new pen pre-filled with your code and metadata.
 
-Author: Luke Steuber
 License: MIT
 """
 
@@ -37,13 +36,13 @@ VALID_JS_PREPROCESSORS = ("", "none", "coffeescript", "babel", "typescript", "vu
 VALID_LAYOUTS = ("", "left", "top", "right")
 
 # ---------------------------------------------------------------------------
-# HTML parser — extracts <style>, <script>, and body from a single HTML file
+# HTML parser: extracts <style>, <script>, and body from a single HTML file
 # ---------------------------------------------------------------------------
 
 
 def parse_single_html(filepath: str) -> dict:
     """
-    Parse a single .html file and losslessly extract its components.
+    Parse a single .html file and split its components into CodePen fields.
 
     Strategy:
       1. Extract all <style> blocks → css
@@ -74,7 +73,7 @@ def parse_single_html(filepath: str) -> dict:
     if body_match:
         body_content = body_match.group(1)
     else:
-        # No body tag — strip doctype, <html>, <head> and treat the rest as body
+        # No body tag: strip doctype, <html>, <head> and treat the rest as body
         body_content = raw
         body_content = re.sub(r"<!DOCTYPE[^>]*>", "", body_content, flags=re.IGNORECASE)
         body_content = re.sub(r"</?html[^>]*>", "", body_content, flags=re.IGNORECASE)
@@ -86,16 +85,16 @@ def parse_single_html(filepath: str) -> dict:
     def _collect_style(m):
         css_parts.append(m.group(1))
         return ""
-    body_content = re.sub(
-        r"<style[^>]*>(.*?)</style>",
-        _collect_style,
-        body_content,
-        flags=re.DOTALL | re.IGNORECASE,
-    )
     head_content = re.sub(
         r"<style[^>]*>(.*?)</style>",
         _collect_style,
         head_content,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    body_content = re.sub(
+        r"<style[^>]*>(.*?)</style>",
+        _collect_style,
+        body_content,
         flags=re.DOTALL | re.IGNORECASE,
     )
     if css_parts:
@@ -110,16 +109,16 @@ def parse_single_html(filepath: str) -> dict:
             return tag  # leave in place, will be handled below
         js_parts.append(m.group(1))
         return ""
-    body_content = re.sub(
-        r"<script[^>]*>(.*?)</script>",
-        _collect_script,
-        body_content,
-        flags=re.DOTALL | re.IGNORECASE,
-    )
     head_content = re.sub(
         r"<script[^>]*>(.*?)</script>",
         _collect_script,
         head_content,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    body_content = re.sub(
+        r"<script[^>]*>(.*?)</script>",
+        _collect_script,
+        body_content,
         flags=re.DOTALL | re.IGNORECASE,
     )
     if js_parts:
@@ -893,7 +892,8 @@ def main():
         use_inbox = args.batch == "__inbox__"
 
         if use_inbox:
-            ensure_dirs(inbox_dir, sent_dir)
+            if not args.dry_run:
+                ensure_dirs(inbox_dir, sent_dir)
             batch_dir = inbox_dir
         else:
             batch_dir = Path(args.batch)
@@ -909,6 +909,10 @@ def main():
         else:
             page = generate_batch_html(str(batch_dir))
             processed = []
+
+        if args.dry_run:
+            print(page)
+            return
 
         outfile = args.outfile or ("datavis-to-codepen.html" if use_inbox else None)
         if outfile:

@@ -14,12 +14,15 @@ Tests cover:
   9. Edge cases (empty files, special characters, nested quotes)
 """
 
+import io
 import json
 import os
 import shutil
 import sys
 import tempfile
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 # Add parent directory to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -27,6 +30,7 @@ from codepen_prefill import (
     build_payload,
     generate_batch_html,
     generate_form_html,
+    main as cli_main,
     move_to_sent,
     parse_single_html,
     prefill_from_strings,
@@ -347,12 +351,14 @@ def test_html_no_body_tag():
 
 
 def test_multiple_style_and_script_blocks():
-    """Multiple <style> and <script> blocks are all captured."""
+    """Head and body styles and scripts retain their order within each field."""
     html_content = """<!DOCTYPE html>
 <html>
 <head>
   <style>.a { color: red; }</style>
   <style>.b { color: blue; }</style>
+  <script>var headFirst = 1;</script>
+  <script>var headSecond = 2;</script>
 </head>
 <body>
   <div>Content</div>
@@ -366,17 +372,75 @@ def test_multiple_style_and_script_blocks():
         path = f.name
     try:
         data = parse_single_html(path)
-        assert_contains(data["css"], ".a { color: red; }")
-        assert_contains(data["css"], ".b { color: blue; }")
-        assert_contains(data["css"], ".c { color: green; }")
-        assert_contains(data["js"], "var x = 1;")
-        assert_contains(data["js"], "var y = 2;")
+        assert data["css"] == (
+            ".a { color: red; }\n\n.b { color: blue; }\n\n.c { color: green; }"
+        )
+        assert data["js"] == (
+            "var headFirst = 1;\n\nvar headSecond = 2;\n\nvar x = 1;\n\nvar y = 2;"
+        )
     finally:
         os.unlink(path)
     print("  PASS: test_multiple_style_and_script_blocks")
 
 
 # ---- Test: Inbox/Sent Workflow ----
+
+def test_batch_dry_run():
+    """Batch dry runs preview the launcher without writes, moves, or a browser."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = Path(tmpdir)
+        inbox = root / "inbox"
+        inbox.mkdir()
+        external = root / "examples"
+        external.mkdir()
+        for directory in (inbox, external):
+            (directory / "demo.html").write_text("<h1>Dry run demo</h1>")
+        before = sorted(p.relative_to(root) for p in root.rglob("*"))
+
+        with patch("codepen_prefill.Path.cwd", return_value=root), \
+                patch("codepen_prefill.ensure_dirs") as ensure, \
+                patch("codepen_prefill.move_to_sent") as move, \
+                patch("codepen_prefill.Path.write_text") as write, \
+                patch("codepen_prefill.webbrowser.open") as browser, \
+                patch("codepen_prefill.tempfile.NamedTemporaryFile") as temp_file:
+            for batch_args in ([], [str(inbox)], [str(external)]):
+                for output_args in ([], ["--outfile", str(root / "launcher.html")]):
+                    output = io.StringIO()
+                    argv = ["codepen-prefill", "--batch", *batch_args,
+                            "--dry-run", *output_args]
+                    with patch.object(sys, "argv", argv), redirect_stdout(output):
+                        cli_main()
+                    assert_contains(output.getvalue(), "Dry run demo")
+                    assert_contains(output.getvalue(), "https://codepen.io/pen/define/")
+            ensure.assert_not_called()
+            move.assert_not_called()
+            write.assert_not_called()
+            browser.assert_not_called()
+            temp_file.assert_not_called()
+
+        assert sorted(p.relative_to(root) for p in root.rglob("*")) == before
+        for directory in (inbox, external):
+            assert (directory / "demo.html").read_text() == "<h1>Dry run demo</h1>"
+    print("  PASS: test_batch_dry_run")
+
+
+def test_batch_dry_run_missing_inbox():
+    """A dry run with no inbox reports the missing input without creating it."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = Path(tmpdir)
+        with patch("codepen_prefill.Path.cwd", return_value=root), \
+                patch.object(sys, "argv", ["codepen-prefill", "--batch", "--dry-run"]), \
+                patch("sys.stderr", new_callable=io.StringIO) as errors:
+            try:
+                cli_main()
+            except SystemExit as exc:
+                assert exc.code == 1
+            else:
+                raise AssertionError("Expected missing inbox to exit with an error")
+        assert_contains(errors.getvalue(), "Batch directory not found")
+        assert list(root.iterdir()) == []
+    print("  PASS: test_batch_dry_run_missing_inbox")
+
 
 def test_move_to_sent():
     """Files end up in timestamped subdir and are removed from source."""
@@ -477,6 +541,8 @@ def main():
         test_prefill_from_strings,
         test_html_no_body_tag,
         test_multiple_style_and_script_blocks,
+        test_batch_dry_run,
+        test_batch_dry_run_missing_inbox,
         test_move_to_sent,
         test_generate_batch_with_manifest,
         test_generate_batch_without_manifest,

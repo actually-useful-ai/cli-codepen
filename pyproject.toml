@@ -30,9 +30,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/lukeslp/cli-codepen"
-Repository = "https://github.com/lukeslp/cli-codepen"
-Issues = "https://github.com/lukeslp/cli-codepen/issues"
+Homepage = "https://github.com/actually-useful-ai/cli-codepen"
+Repository = "https://github.com/actually-useful-ai/cli-codepen"
+Issues = "https://github.com/actually-useful-ai/cli-codepen/issues"
 
 [project.scripts]
 codepen-prefill = "codepen_prefill:main"
